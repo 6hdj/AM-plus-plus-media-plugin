@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** SDK v1 entry; registration, resources and configuration belong to this ZIP. */
 /** Shown in diagnostics; kept in sync with media-plugin/plugin.json by PluginProfileSelectionTest. */
-internal const val PLUGIN_BUILD = "1.4.2/24"
+internal const val PLUGIN_BUILD = "1.4.5/27"
 
 class MediaIntegrationsPlugin : AmppPlugin() {
     private lateinit var runtime: PluginContext
@@ -148,7 +148,10 @@ class MediaIntegrationsPlugin : AmppPlugin() {
         install(text.playerAppearance, (configured.playerHandle || configured.systemCorners) && PluginProfiles.supports("playerAppearance"), "shared:applemusic-player-page-chrome") {
             PlayerPageChromeIntegration(build, configured.playerHandle, configured.systemCorners).install()
         }
-        install(text.autoTransition, configured.autoTransition && PluginProfiles.supports("autoTransition"), "shared:applemusic-auto-transition") {
+        // Always install when the profile supports it: the queue ∞ pill must still be shown
+        // (inactive) after a restart while auto transition is OFF, so the user can turn it on.
+        // Runtime hooks stay gated by AutoTransitionIntegration.runtimeEnabled.
+        install(text.autoTransition, PluginProfiles.supports("autoTransition"), "shared:applemusic-auto-transition") {
             AutoTransitionIntegration(build, loader,
                 enabled = { store.read().autoTransition },
                 defaultDurationSec = { store.read().autoTransitionDuration },

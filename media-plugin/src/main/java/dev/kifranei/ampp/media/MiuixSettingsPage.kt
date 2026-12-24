@@ -263,7 +263,6 @@ internal fun MiuixSettingsPage(
                             checked = state.autoTransition,
                             onCheckedChange = {
                                 state = state.copy(autoTransition = it)
-                                HostAutoMix.setEnabled(context, it)
                                 onPersist(state)
                             },
                             title = text.enableAutoTransition,
