@@ -44,7 +44,6 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
-import kotlinx.coroutines.delay
 
 /**
  * Miuix (HyperOS) 插件设置页。页面标题由 AM++ 全屏页顶栏提供，这里只渲染分组和开关。
@@ -61,12 +60,6 @@ internal fun MiuixSettingsPage(
 ) {
     var state by remember { mutableStateOf(initial) }
     val context = LocalContext.current
-    val styles = PopupGlassStyle.values()
-    val styleLabels = listOf(text.popupStyleBottomBar, text.popupStyleMoreMenu, text.popupStyleNoFrost)
-    val currentStyleIndex = styles.indexOf(state.popupGlassStyle).coerceAtLeast(0)
-    val durations = listOf(0, 4, 6, 8, 12, 20, 30)
-    val durationLabels = durations.map { text.autoTransitionDurationLabel(it) }
-    val currentDurationIndex = durations.indexOfFirst { it == state.autoTransitionDuration }.let { if (it < 0) 0 else it }
     val monetModes = MonetMode.values()
     val monetLabels = listOf(text.monetOff, text.monetCover, text.monetSystem)
     val currentMonetIndex = monetModes.indexOf(state.monetMode).coerceAtLeast(0)
@@ -75,16 +68,6 @@ internal fun MiuixSettingsPage(
     val listState = rememberLazyListState()
     LaunchedEffect(Unit) {
         FileLogger.log("SETTINGS", "page opened; export enabled=${true}")
-    }
-    LaunchedEffect(Unit) {
-        // The queue ∞ button writes the same setting. Poll the running integration so an
-        // already-open settings page cannot keep showing a stale "on" switch.
-        while (true) {
-            AutoTransitionIntegration.currentRuntimeEnabled()?.let { running ->
-                if (running != state.autoTransition) state = state.copy(autoTransition = running)
-            }
-            delay(500)
-        }
     }
     LaunchedEffect(listState) {
         snapshotFlow {
@@ -110,7 +93,7 @@ internal fun MiuixSettingsPage(
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item("lyrics") {
+                if (supported("lyricon") || supported("systemLyricDelivery")) item("lyrics") {
                     SmallTitle(text = text.lyricsAndMedia)
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         if (supported("lyricon")) SwitchPreference(
@@ -152,7 +135,7 @@ internal fun MiuixSettingsPage(
                     }
                 }
 
-                item("playback") {
+                if (supported("iosControls") || supported("monet")) item("playback") {
                     SmallTitle(text = text.playbackAppearance)
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         if (supported("iosControls")) SwitchPreference(
@@ -164,29 +147,7 @@ internal fun MiuixSettingsPage(
                             title = text.iosControls,
                             summary = text.iosControlsDescription,
                         )
-                        if (supported("playerGlass")) SwitchPreference(
-                            checked = state.playerGlass,
-                            onCheckedChange = {
-                                state = state.copy(playerGlass = it)
-                                onPersist(state)
-                            },
-                            title = text.playerGlass,
-                            summary = text.playerGlassDescription,
-                        )
-                        if (supported("playerGlass")) GlassDropdownPreference(
-                            items = styleLabels,
-                            selectedIndex = currentStyleIndex,
-                            backdrop = null,
-                            title = text.popupGlassStyle,
-                            summary = text.popupGlassStyleDescription,
-                            onSelectedIndexChange = { index ->
-                                styles.getOrNull(index)?.let { style ->
-                                    state = state.copy(popupGlassStyle = style)
-                                    onPersist(state)
-                                }
-                            },
-                        )
-                        GlassDropdownPreference(
+                        if (supported("monet")) GlassDropdownPreference(
                             items = monetLabels,
                             selectedIndex = currentMonetIndex,
                             backdrop = null,
@@ -198,36 +159,6 @@ internal fun MiuixSettingsPage(
                                     onPersist(state)
                                 }
                             },
-                        )
-                        if (supported("playerAppearance")) SwitchPreference(
-                            checked = state.playerHandle,
-                            onCheckedChange = {
-                                state = state.copy(playerHandle = it)
-                                onPersist(state)
-                            },
-                            title = text.playerHandle,
-                            summary = text.playerHandleDescription,
-                        )
-                        if (supported("playerAppearance")) SwitchPreference(
-                            checked = state.systemCorners,
-                            onCheckedChange = {
-                                state = state.copy(systemCorners = it)
-                                onPersist(state)
-                            },
-                            title = text.systemCorners,
-                            summary = text.systemCornersDescription,
-                        )
-                        if (supported("volumeBar")) SwitchPreference(
-                            checked = state.volumeBar && !oplusUnsupported,
-                            enabled = !oplusUnsupported,
-                            onCheckedChange = {
-                                if (!oplusUnsupported) {
-                                    state = state.copy(volumeBar = it)
-                                    onPersist(state)
-                                }
-                            },
-                            title = text.volumeBar,
-                            summary = if (oplusUnsupported) text.volumeBarOplusUnsupported else null,
                         )
                     }
                 }
@@ -256,64 +187,6 @@ internal fun MiuixSettingsPage(
                     }
                 }
 
-                item("automix") {
-                    SmallTitle(text = text.autoTransition)
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
-                        if (supported("autoTransition")) SwitchPreference(
-                            checked = state.autoTransition,
-                            onCheckedChange = {
-                                state = state.copy(autoTransition = it)
-                                onPersist(state)
-                            },
-                            title = text.enableAutoTransition,
-                            summary = text.autoTransitionDescription,
-                        )
-                        if (supported("autoTransition")) GlassDropdownPreference(
-                            items = durationLabels,
-                            selectedIndex = currentDurationIndex,
-                            backdrop = null,
-                            enabled = state.autoTransition,
-                            title = text.autoTransitionDuration,
-                            summary = text.autoTransitionDurationDescription,
-                            onSelectedIndexChange = { index ->
-                                durations.getOrNull(index)?.let { seconds ->
-                                    state = state.copy(autoTransitionDuration = seconds)
-                                    onPersist(state)
-                                }
-                            },
-                        )
-                        if (supported("autoTransition")) SwitchPreference(
-                            checked = state.autoTransitionSpeedMatch,
-                            enabled = state.autoTransition,
-                            onCheckedChange = {
-                                state = state.copy(autoTransitionSpeedMatch = it)
-                                onPersist(state)
-                            },
-                            title = text.autoTransitionSpeedMatch,
-                            summary = text.autoTransitionSpeedMatchDescription,
-                        )
-                        if (supported("autoTransition")) SwitchPreference(
-                            checked = state.autoTransitionAnimate,
-                            enabled = state.autoTransition,
-                            onCheckedChange = {
-                                state = state.copy(autoTransitionAnimate = it)
-                                onPersist(state)
-                            },
-                            title = text.autoTransitionAnimate,
-                            summary = text.autoTransitionAnimateDescription,
-                        )
-                    }
-                }
-
-                item("save") {
-                    Button(
-                        onClick = { onPersist(state) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(text = text.save)
-                    }
-                }
-
                 item("diagnostics") {
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -322,8 +195,8 @@ internal fun MiuixSettingsPage(
                             Text(
                                 text = "导出包含设备/宿主/插件版本、插件日志和 Logcat 快照的文本文件到 Download/AM++。复现问题后立即导出，把文件发回即可定位。",
                                 style = TextStyle(
-                                    fontSize = 11.sp,
-                                    lineHeight = 16.sp,
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 ),
                             )
@@ -359,8 +232,8 @@ internal fun MiuixSettingsPage(
                             Text(
                                 text = status.joinToString("\n"),
                                 style = TextStyle(
-                                    fontSize = 10.sp,
-                                    lineHeight = 15.sp,
+                                    fontSize = 11.sp,
+                                    lineHeight = 16.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 ),
                             )
